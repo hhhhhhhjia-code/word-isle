@@ -347,6 +347,7 @@ function draw(anim = "page") {
     );
   }
   fit();
+  if (anim === "flip" || anim === "next") $("#spelling")?.focus({preventScroll:true});
 }
 function fit() {
   let el = $(".term");
@@ -466,8 +467,7 @@ function study() {
       mode === 2
         ? btn("speak", icon("Volume2", 36) + "听发音", "listen")
         : `<div class="term" style="--max:${reverse ? 65 : mode === 3 ? 96 : 168}">${h(reverse ? zh(w) : a)}</div>${reverse ? "" : pron}`;
-    if (typing)
-      face += `<div class="typed" aria-live="polite">${answer ? h(answer) : "<span>输入拼写</span>"}</div>`;
+    if (typing) face += spellingField();
     if (mode === 3) face += choices(k);
     controls = `<div class="actions">${btn("prev", icon("ChevronLeft", 19) + "上一词", "quiet")}${btn(typing ? "check" : "reveal", (typing ? "检查拼写" : mode === 3 ? "查看答案" : "显示释义") + "<kbd>" + (typing ? "Enter" : "空格") + "</kbd>", "solid primary")}${btn("skip", "跳过" + icon("ChevronRight", 19), "quiet")}</div>`;
   }
@@ -555,10 +555,47 @@ function choices(k) {
   }
   return `<div class="choices">${chosen.map((v, i) => btn("pick|" + i, "<b>" + "ABCD"[i] + "</b>" + h(v))).join("")}</div>`;
 }
+// Touch devices use the user's own keyboard, including its language switcher.
+const nativeTyping = navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
+function spellingField() {
+  if (!nativeTyping)
+    return `<div class="typed" aria-live="polite">${answer ? h(answer) : "<span>输入拼写</span>"}</div>`;
+  return `<input class="typed" id="spelling" type="text" lang="${s.lang}"
+    aria-label="输入拼写" placeholder="输入拼写" value="${h(answer)}" maxlength="180"
+    inputmode="text" enterkeyhint="done" autocapitalize="none"
+    autocomplete="off" autocorrect="off" spellcheck="false" />`;
+}
+function keepTypingVisible() {
+  const field = $("#spelling");
+  if (!field || field !== document.activeElement || dlg.open) return;
+  const viewport = window.visualViewport;
+  if (!viewport || viewport.scale > 1.01) return;
+  const top = viewport.offsetTop;
+  const card = $(".typing").getBoundingClientRect();
+  const bottom = $(".study .actions").getBoundingClientRect().bottom;
+  const start = bottom - card.top + 22 < viewport.height ? card.top : field.getBoundingClientRect().top;
+  const delta = Math.min(bottom + 10 - top - viewport.height, start - 10 - top);
+  if (delta > 1 || start < top) window.scrollBy(0, start < top ? start - top - 10 : delta);
+}
+if (nativeTyping) {
+  window.visualViewport?.addEventListener("resize", () => requestAnimationFrame(keepTypingVisible));
+  document.addEventListener("focusin", e => {
+    if (e.target.id === "spelling") requestAnimationFrame(keepTypingVisible);
+  });
+}
 function keyboard() {
+  if (nativeTyping)
+    return `<div class="spell-tools">${btn("give", "看答案")}${btn("clear", "清空")}</div>`;
   return `<div class="keys">${[...(s.lang === "es" ? ["áéíóúüñ"] : []), "qwertyuiop", "asdfghjkl", "zxcvbnm⌫"].map((row) => "<div>" + [...row].map((v) => btn("key|" + v, v === "⌫" ? icon("Delete") : v)).join("") + "</div>").join("")}<div>${btn("give", "看答案")}${btn("key| ", "空格", "space")}${btn("clear", "清空")}</div></div>`;
 }
 function input(v) {
+  const field = $("#spelling");
+  if (field) {
+    field.value = answer;
+    field.focus({preventScroll:true});
+    field.setSelectionRange(answer.length, answer.length);
+    return;
+  }
   if (v === "⌫") answer = answer.slice(0, -1);
   else if (answer.length < 180) answer += v.toLowerCase();
   $(".typed").innerHTML = answer ? h(answer) : "<span>输入拼写</span>";
@@ -1275,7 +1312,10 @@ function act(cmd) {
     answer = "";
     input("");
   }
-  if (a === "check" || a === "give") check(a === "give");
+  if (a === "check" || a === "give") {
+    if ($("#spelling")) answer = $("#spelling").value;
+    check(a === "give");
+  }
   if (a === "hint") {
     hinted = true;
     let target = clean(word()[0]),
@@ -1312,6 +1352,7 @@ document.addEventListener("click", (e) => {
     act("reveal");
 });
 document.addEventListener("input", (e) => {
+  if (e.target.id === "spelling") answer = e.target.value;
   if (e.target.id === "search") {
     search = e.target.value;
     limit = 50;
@@ -1349,6 +1390,14 @@ document.addEventListener("keydown", (e) => {
     return;
   const k = e.key,
     back = flipped || result !== null;
+  if (e.target.id === "spelling") {
+    if (k === "Enter" && e.keyCode !== 229) {
+      e.preventDefault();
+      answer = e.target.value;
+      act("check");
+    }
+    return;
+  }
   if (e.target.matches("button:focus-visible") && (k === "Enter" || k === " "))
     return;
   if (round().intro) {
@@ -1369,6 +1418,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (back) return;
   if (s.mode === 1 || s.mode === 2) {
+    if (nativeTyping && k !== "Enter") return;
     if (k === "Enter") return act("check");
     if (k === "Backspace" || /^[a-záéíóúñü ]$/i.test(k)) {
       e.preventDefault();

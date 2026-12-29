@@ -59,8 +59,15 @@ async function smoke(browser, width, height) {
   assert.deepEqual(await run(() => pool("wrong")), ["cet4-outline:0"]);
   await click("mode|1");
   const target = await run(() => clean(word()[0]));
-  for (const c of target) await click("key|" + c);
-  await click("check");
+  if (width < 600) {
+    assert.equal(await page.locator(".keys").count(), 0);
+    assert.equal(await run(() => document.activeElement.id), "spelling");
+    await page.fill("#spelling", target);
+    await page.press("#spelling", "Enter");
+  } else {
+    for (const c of target) await click("key|" + c);
+    await click("check");
+  }
   assert.equal(await run(() => result), true);
   await click("rate|3");
   await click("star|cet4-outline:6");
@@ -114,6 +121,7 @@ async function smoke(browser, width, height) {
     for (const size of [
       [1280, 800],
       [390, 844],
+      [393, 852],
       [375, 667],
     ])
       await smoke(browser, ...size);

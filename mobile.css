@@ -1,0 +1,90 @@
+/* Keep the title and controls inside the cutout in standalone and landscape mode. */
+header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+@media (max-width: 680px) {
+  nav {
+    padding-inline: max(10px, env(safe-area-inset-left))
+      max(10px, env(safe-area-inset-right));
+  }
+  .toolbar .seg button {
+    min-height: 40px;
+  }
+  .study:has(.typing) .toolbar .seg button {
+    min-height: 35px;
+  }
+  dialog {
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
+    max-height: calc(
+      94dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+  }
+  input,
+  textarea {
+    font-size: 16px;
+  }
+}
+@media (display-mode: standalone) and (max-width: 680px) {
+  html {
+    background: white;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  main.study {
+    margin-top: 15px;
+  }
+  .study .toolbar {
+    gap: 12px;
+  }
+  .study .progress {
+    margin: 12px 0;
+  }
+  .study .actions {
+    margin-top: 14px;
+  }
+  .study .introduction {
+    min-height: clamp(270px, 44svh, 460px);
+  }
+  @media (max-height: 740px) {
+    .study .introduction {
+      min-height: clamp(248px, 40svh, 300px);
+    }
+    .study .introduction .center {
+      padding: 6px 0 12px;
+    }
+    .study:has(.typing) .progress {
+      margin: 4px 0;
+    }
+  }
+}
+
+/* System input keeps selection handles, dictation and accented characters. */
+#spelling {
+  appearance:none; -webkit-appearance:none; background:transparent;
+  outline:0; padding:3px 0; border:0; border-radius:0;
+  border-bottom:2px solid #16161550; caret-color:var(--ink);
+  height:49px; min-width:0; font:600 24px/1.25 system-ui,sans-serif;
+  letter-spacing:.01em; transition:border-color .18s;
+}
+#spelling:focus {border-color:var(--ink)}
+#spelling::placeholder {color:#16161594; font:500 18px system-ui,sans-serif}
+.spell-tools {display:flex;justify-content:space-between}
+.spell-tools button {min-height:44px;min-width:54px;font-size:14px;color:#51514d}
+.spell-tools+.actions {margin-top:2px}
+body:has(#spelling:focus) nav {visibility:hidden}
+.study:has(#spelling) .actions button {min-height:46px}
+@media (max-width:680px) {
+  .study:has(#spelling) {padding-inline:16px;margin-top:10px}
+  .study:has(#spelling) .progress {margin:7px 0}
+  .study:has(#spelling) .typing {padding:10px 20px}
+  .study:has(#spelling) .typing .term {font-size:clamp(26px,8vw,36px)!important;line-height:1.18;letter-spacing:-.035em}
+  .study:has(#spelling) .cardbottom button {min-height:44px}
+  .study:has(#spelling) .actions {margin-top:2px}
+  .study:has(#spelling) .listen {min-height:44px}
+  .typing:has(#spelling) .center {min-width:0}
+}
