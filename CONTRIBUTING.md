@@ -10,11 +10,17 @@
 
 ## 运行和部署
 
-整个应用是静态文件。进入仓库根目录，运行 `python3 -m http.server 8000 --bind 127.0.0.1`，然后访问 [本地页面](http://127.0.0.1:8000)。
+学习页面可静态托管。账号备份使用独立的服务。进入仓库根目录，运行 `python3 -m http.server 8000 --bind 127.0.0.1`，然后访问 [本地页面](http://127.0.0.1:8000)。
 
 要在自己的 GitHub 账号下部署，先 Fork 仓库，在 **Settings → Pages → Build and deployment** 选择 **Deploy from a branch**，选 `main` 和 `/ (root)`，保存。部署完成后使用 Pages 显示的网址。可参考 [GitHub 官方说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。维护分支时记得更新 README 的在线入口和应用中的项目链接。
 
 部署目录里的文件均可被访问。请把数据源压缩包、个人词库和备份放在目录外。应用使用相对路径，可以部署在子目录中。不同站点的进度通过导出与导入转移。
+
+## 云端备份
+
+官方部署通过 [cloud.js](cloud.js) 与独立的账号管理页通信。两个窗口都检查来源和对方窗口引用。备份文件写入账号专属存储，写入后读回核对。GitHub Pages 本身不接收备份文件。
+
+Fork 或本地部署可以使用离线学习、本地 JSON 导入导出，也可以手动使用云端管理页。直连只接受官方网页来源。自行部署可参考 [backup-worker.mjs](backup-worker.mjs)，修改两端的固定来源并配置独立的 BUCKET 存储。服务依赖托管平台验证登录身份、清除外部传入的身份头并注入可信用户 ID，以及平台提供的登录和退出路由。普通 HTTP 服务器不能直接信任客户端提供的身份头。
 
 ## 改动前先找到对应文件
 

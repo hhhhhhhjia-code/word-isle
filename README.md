@@ -48,9 +48,19 @@ set sail,启航,phr
 
 ## 记录留在哪里
 
-**无需账号。** 自选词库、收藏、错词和练习进度保存在当前浏览器的 IndexedDB 中。词屿没有学习数据服务器，也没有接入统计脚本。访问网页时，托管服务会处理正常的网页请求。朗读由浏览器和系统语音提供，部分语音可能联网。
+**平时在本机学，换设备前再备份。** 词屿默认把数据保存在当前浏览器的 IndexedDB 里，学习无需登录。关闭隐私窗口或清除站点数据可能导致本机记录丢失。
 
-**换设备前，先导出备份。** 在「学习设置 → 数据与备份」导出 JSON，到另一台设备导入。导入会合并自选词库，同一词条保留更新时间较新的整条记录。备份不含界面偏好和当前轮次。清除网站数据、退出隐私浏览或换一个网址，都可能看不到原来的进度。请把备份留在自己手里。
+### 用同一账号换设备
+
+1. 在原设备打开「学习设置 → 云端备份 → 连接云端」，使用 ChatGPT 登录。核对账号和本机词数，点「立即备份」，等页面显示校验完成。
+2. 在另一台设备从同一入口登录。在历史备份中选择「恢复到词屿」，回到学习页查看将合并的记录，确认后再写入本机。
+3. 若首次登录后页面没有连接，回到词屿再点一次「连接云端」。浏览器限制新窗口时，可以用[云端管理页](https://word-isle-backup.prettyblimp17.chatgpt.site/)上传或下载 JSON 文件。
+
+**按需备份。** 公开版只在你确认备份或上传文件时保存数据。每个账号保留最近 5 份，每份最多 16 MB，可单独下载或删除。云端保存自选词库、两种语言的练习记录、收藏、错词和学习偏好。内置词表和未完成的当前轮次不包含在内。
+
+**合并规则。** 同一词条保留更新时间较新的整条记录。不同设备分别练过同一词时，作答次数不会相加。学习偏好只在本机没有学习记录和自选词库时恢复。请在换设备前备份，继续学习前先恢复。
+
+**保留自己的副本。** 在「学习设置」随时可以直接导出或导入本地 JSON。云端存储由词屿托管的账号服务提供，按账号隔离，未提供端到端加密。请勿上传敏感资料或把个人备份提交到 GitHub。托管服务会处理正常的网页请求，部分系统语音可能联网。
 
 <details>
 <summary>键盘操作</summary>
@@ -85,4 +95,4 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 ---
 
-*Word Isle is a browser-based English and Spanish vocabulary notebook for Chinese speakers. Study up to five new words, then recall them from memory. Progress stays in your browser. No account or build step required.*
+*Word Isle is a browser-based English and Spanish vocabulary notebook for Chinese speakers. Study up to five new words, then recall them from memory. Progress stays in your browser by default. Optional account backups let you move between devices.*

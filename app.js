@@ -738,7 +738,7 @@ function settings() {
    [1.1, "快速"],
  ])}</div>
  <p>每组词数和顺序从下一组生效。朗读使用设备语音，口音取决于系统已安装的语音包。</p>
- <h3>数据与备份</h3><p>记录保存在当前浏览器。换设备前请导出备份，再在新设备导入。</p>
+ <h3>数据与备份</h3><p>本机已学 ${backupCounts().learned} 词 · 收藏 ${backupCounts().favorites} 词 · 自选词库 ${extras.length} 本</p><div class="row">${btn("cloud", cloudIcon + "云端备份", "solid")}</div>
  <div class="row">${btn("backup", icon("Download", 17) + "导出备份", "outline")}${btn("restore", icon("Upload", 17) + "导入备份", "outline")}<input hidden type="file" id="restore" accept=".json"></div>
  <div class="row">${btn("science", "复习规则", "link")}${btn("source", "词库来源", "link")}${btn("keys", "快捷键", "link")}</div>`,
   );
@@ -873,7 +873,7 @@ function preview() {
   }
 }
 // Validate imported decks and review cards before changing any local records.
-function restoreData(raw) {
+function backupPlan(raw) {
   const obj = JSON.parse(raw);
   if (
     obj.app !== "wordisle1" ||
@@ -942,18 +942,58 @@ function restoreData(raw) {
         now: new Date(),
       });
   }
-  extras.push(...added);
-  store("extra", extras);
-  for (let [k, r] of entries)
-    if (!recs[k] || r.updated > recs[k].updated) {
-      recs[k] = r;
-      keep(k);
+
+  const updates = entries.filter(
+    ([k, r]) => !recs[k] || r.updated > recs[k].updated,
+  );
+  return { added, updates, entries, preferences: obj.preferences };
+}
+async function restoreData(raw) {
+  const { added, updates, preferences } = backupPlan(raw);
+  if (!db) throw Error("浏览器未允许保存数据");
+  const merged = [...extras, ...added];
+  const next = structuredClone(s);
+  // Preserve the active device's preferences when merging into existing progress.
+  if (!extras.length && !Object.keys(recs).length && preferences) {
+    for (const [name, allowed] of Object.entries({
+      lang: ["en", "es"],
+      size: [5, 10, 20, 40],
+      colors: [true, false],
+      accent: ["en-GB", "en-US"],
+      rate: [0.7, 0.9, 1.1],
+      shuffle: [true, false],
+      deep: [true, false],
+      reverse: [true, false],
+      mode: [0, 1, 2, 3],
+    })) {
+      if (allowed.includes(preferences[name])) next[name] = preferences[name];
     }
+    for (const lang of ["en", "es"])
+      if (
+        [...BOOKS, ...merged].some(
+          (b) => b.lang === lang && b.id === preferences[lang],
+        )
+      )
+        next[lang] = preferences[lang];
+    next.rounds = {};
+  }
+  await new Promise((ok, no) => {
+    const tx = db.transaction("data", "readwrite"),
+      table = tx.objectStore("data");
+    tx.oncomplete = ok;
+    tx.onabort = () => no(Error("保存失败，请检查存储空间"));
+    table.put(merged, "extra");
+    table.put(next, "settings");
+    for (const [k, r] of updates) table.put(r, "r:" + k);
+  });
+  s = next;
+  extras = merged;
+  for (const [k, r] of updates) recs[k] = r;
+  ensure();
   dlg.close();
   nav("library");
-  toast("词库和学习记录已合并");
+  toast("已合并 " + updates.length + " 条记录、" + added.length + " 本词库");
 }
-
 function act(cmd) {
   const [a, v, x] = cmd.split("|");
   if (a === "nav") {
@@ -963,6 +1003,7 @@ function act(cmd) {
   }
   if (a === "close") return dlg.close();
   if (a === "settings") return settings();
+  if (a.startsWith("cloud")) return cloudAction(a, v);
   if (a === "speak") return speak(v ? ref(v)[0] : undefined);
   if (a === "lang")
     return modal(
@@ -1086,10 +1127,7 @@ function act(cmd) {
           : "bank,银行；河岸,n,bæŋk,I work at a bank.,我在银行工作。"),
     );
   if (a === "backup")
-    return download(
-      "wordisle-" + today() + ".json",
-      JSON.stringify({ app: "wordisle1", extras, recs }),
-    );
+    return download("wordisle-" + today() + ".json", snapshot());
   if (a === "import") {
     let ar = preview();
     if (!ar.length) return;
@@ -1286,7 +1324,7 @@ document.addEventListener("change", async (e) => {
   if (!f) return;
   try {
     let raw = await f.text();
-    if (e.target.id === "restore") restoreData(raw);
+    if (e.target.id === "restore") await restoreData(raw);
     else {
       $("#paste").value = raw;
       $("#title").value = f.name.replace(/\.[^.]+$/, "").slice(0, 45);
