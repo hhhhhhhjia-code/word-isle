@@ -15,9 +15,14 @@ app="$temp/词屿公开版.app"
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/web"
 # Only ship public assets. User progress lives outside the application.
-for name in index.html style.css mobile.css app.js sync.js cloud.js exams.js spanish.js fsrs.js icons.js noto.woff2 mark.svg touch.png app-192.png app-512.png manifest.webmanifest LICENSE ECDICT.txt FSRS.txt Lucide.txt Mikigo.txt Noto.txt Oliva.txt Qwerty.txt; do
+for name in index.html style.css mobile.css sync.js cloud.js exams.js spanish.js fsrs.js icons.js noto.woff2 mark.svg touch.png app-192.png app-512.png manifest.webmanifest LICENSE ECDICT.txt FSRS.txt Lucide.txt Noto.txt Oliva.txt Qwerty.txt; do
   cp "$name" "$resources/web/"
 done
+# Include only the reviewed Apache 2.0 license text, under its license name.
+echo 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  Mikigo.txt' | shasum -a 256 -c -
+cp Mikigo.txt "$resources/web/Apache-2.0.txt"
+sed 's/"Mikigo"/"Apache-2.0"/g' app.js > "$resources/web/app.js"
+grep -q '"Apache-2.0"' "$resources/web/app.js"
 cp WordIsle.icns "$resources/"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -37,7 +42,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -O WordIsle.swift -o "$app/Contents/MacOS/WordIsle"
+# Do not inherit module caches referenced through different spellings of a path.
+unset CLANG_MODULE_CACHE_PATH SWIFT_MODULE_CACHE_PATH
+cache="$(cd "$temp" && pwd -P)/swift-modules"
+mkdir "$cache"
+swiftc -module-cache-path "$cache" -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -O WordIsle.swift -o "$app/Contents/MacOS/WordIsle"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 ditto "$app" "$target"
