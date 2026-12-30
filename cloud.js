@@ -17,6 +17,8 @@ function snapshot() {
     extras,
     recs,
     preferences,
+    resume: resumeInfo(),
+    removed: s.removed || {},
     exported: Date.now(),
   });
 }
@@ -56,15 +58,74 @@ async function mergeCloud() {
 }
 const backupOrigin = "https://word-isle-backup.prettyblimp17.chatgpt.site";
 let manager = null;
+const macBridge =
+  location.protocol === "file:" && window.webkit?.messageHandlers?.isle;
+let syncSession = 0,
+  activeSync = false;
+const pendingRequests = new Map();
+function syncEnabled() {
+  if (activeSync && !macBridge && (!manager || manager.closed))
+    stopSync("云端窗口已关闭");
+  return activeSync;
+}
+function stopSync(message = "已暂停同步，进度保存在本机") {
+  if (activeSync && !macBridge && manager && !manager.closed)
+    manager.postMessage({ kind: "sync-stop" }, backupOrigin);
+  syncSession++;
+  activeSync = false;
+  live.version = "";
+  live.dirty = true;
+  live.deferred = null;
+  for (const job of pendingRequests.values()) {
+    clearTimeout(job.timeout);
+    job.reject(Error("LOGIN"));
+  }
+  pendingRequests.clear();
+  setSyncStatus(message, "连接云端");
+  if ($("#syncStop")) $("#syncStop").hidden = true;
+}
+function enableSync() {
+  syncSession++;
+  activeSync = true;
+  if ($("#syncStop")) $("#syncStop").hidden = false;
+  syncNow(true);
+}
+async function accountBackup(path = "", raw = "", interactive = false) {
+  if (macBridge) {
+    const text = await macBridge.postMessage({
+      path,
+      raw,
+      quiet: interactive ? "0" : "1",
+    });
+    return new Response(text, {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (!syncEnabled()) throw Error("LOGIN");
+  return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID();
+    const timeout = setTimeout(() => {
+      pendingRequests.delete(id);
+      reject(Error("timeout"));
+    }, 20000);
+    pendingRequests.set(id, { resolve, reject, timeout });
+    manager.postMessage(
+      { kind: "sync", value: { path, raw, id } },
+      backupOrigin,
+    );
+  });
+}
 function cloudMerged() {
   manager?.postMessage({ kind: "merged" }, backupOrigin);
 }
-function cloudAction(action) {
+function cloudAction(action, id) {
+  if (macBridge) return macCloud(action, id);
   if (action === "cloud-merge") return mergeCloud();
   if (action === "cloud-connect") {
+    if (activeSync) stopSync();
     manager = window.open(backupOrigin + "/", "_blank");
     $("#cloudResult").textContent = manager
-      ? "请在新窗口登录并选择「立即备份」。登录后若页面未连接，回到这里重新连接。"
+      ? "请在新窗口核对账号，选择「开启同步」或「立即备份」。"
       : "请允许打开新窗口，或用下方的文件方式备份。";
     return;
   }
@@ -78,7 +139,12 @@ function cloudAction(action) {
       data.favorites +
       " 词 · 自选词库 " +
       data.decks +
-      " 本</p><p>通过 ChatGPT 登录，手动备份两种语言的学习记录、自选词库和偏好。按账号保留最近 5 份。换设备时登录同一账号，选择一份恢复。</p>" +
+      " 本</p><p>用 ChatGPT 登录后，可单独备份，或开启双向同步。同步会合并当前账号与本机的学习记录、收藏、自选词库和学习位置。请保持两个窗口打开。</p>" +
+      '<div id="syncStop" ' +
+      (activeSync ? "" : "hidden") +
+      ">" +
+      btn("sync-stop", "暂停同步", "outline") +
+      "</div>" +
       btn("cloud-connect", cloudIcon + "连接云端", "solid") +
       '<p role="status" id="cloudResult"></p><details><summary>无法打开新窗口？</summary><p>先导出本机备份，再到<a href="' +
       backupOrigin +
@@ -92,6 +158,21 @@ function cloudAction(action) {
 window.addEventListener("message", (e) => {
   if (!manager || e.source !== manager || e.origin !== backupOrigin) return;
   const { kind, value } = e.data || {};
+  if (kind === "sync-start") enableSync();
+  if (kind === "sync-stop" && activeSync) stopSync();
+  if (kind === "sync-result" && activeSync) {
+    const job = pendingRequests.get(value?.id);
+    if (!job) return;
+    clearTimeout(job.timeout);
+    pendingRequests.delete(value.id);
+    if (value.error) job.reject(Error(value.error));
+    else
+      job.resolve(
+        new Response(value.body, {
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+  }
   if (kind === "ready")
     manager.postMessage(
       { kind: "connect", value: backupCounts() },
@@ -113,3 +194,73 @@ window.addEventListener("message", (e) => {
     }
   }
 });
+
+// A local Mac window cannot be trusted as a web origin. Its own login view
+// requests backups directly, without accepting postMessage from file URLs.
+async function macCloud(action, id) {
+  if (action === "cloud-merge") return mergeCloud();
+  if (action === "cloud-enable") {
+    enableSync();
+    return macCloud("cloud");
+  }
+  if (action === "cloud-stop") {
+    stopSync();
+    return macCloud("cloud");
+  }
+  if (action === "cloud") {
+    const count = backupCounts();
+    modal(
+      "云端备份",
+      (activeSync ? syncRow() : "") +
+        "<p>本机已学 " +
+        count.learned +
+        " 词。开启后，本机与当前账号会双向合并学习记录、收藏、自选词库和学习位置。请在自己的 Mac 上使用。</p>" +
+        '<div class="row">' +
+        btn(
+          activeSync ? "cloud-stop" : "cloud-enable",
+          activeSync ? "暂停同步" : "开启同步",
+          "solid",
+        ) +
+        btn("cloud-save", "立即备份", "outline") +
+        btn("cloud-history", "历史备份", "link") +
+        "</div>" +
+        '<p id="cloudResult" role="status"></p><div id="history"></div>' +
+        btn("settings", "返回设置", "link"),
+    );
+    return;
+  }
+  try {
+    if (action === "cloud-save") {
+      if (!backupCounts().records && !extras.length)
+        return toast("还没有学习记录或自选词库");
+      const result = await (await accountBackup("", snapshot(), true)).json();
+      if (result.verified) toast("备份已通过校验");
+    } else if (action === "cloud-read") {
+      const time = Number(
+        $('[data-a="cloud-read|' + id + '"]').parentElement.dataset.time,
+      );
+      const raw = await (await accountBackup("/" + id, "", true)).text();
+      if ($("#history")) cloudPreview(raw, time);
+      return;
+    }
+    const { items } = await (await accountBackup("", "", true)).json();
+    if ($("#history"))
+      $("#history").innerHTML =
+        items
+          .map(
+            (o) =>
+              '<div class="setting" data-time="' +
+              Number(o.time) +
+              '"><span>' +
+              h(new Date(o.time).toLocaleString("zh-CN")) +
+              " · " +
+              Number(o.learned) +
+              " 词</span>" +
+              btn("cloud-read|" + o.id, "恢复", "mini") +
+              "</div>",
+          )
+          .join("") || "<p>还没有手动备份。</p>";
+  } catch {
+    toast("请检查网络或重新登录");
+  }
+}

@@ -1,5 +1,5 @@
 // Cache only this public build. Cloud requests and user files never enter this cache.
-const key = "word-isle-public-v1";
+const key = "word-isle-public-v2";
 const files = [
   "./",
   "index.html",
@@ -11,6 +11,7 @@ const files = [
   "fsrs.js",
   "icons.js",
   "cloud.js",
+  "sync.js",
   "noto.woff2",
   "mark.svg",
   "manifest.webmanifest",

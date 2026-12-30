@@ -22,6 +22,10 @@
 
 Fork 或本地部署可以使用离线学习、本地 JSON 导入导出，也可以手动使用云端管理页。直连只接受官方网页来源。自行部署可参考 [backup-worker.mjs](backup-worker.mjs)，修改两端的固定来源并配置独立的 BUCKET 存储。服务依赖托管平台验证登录身份、清除外部传入的身份头并注入可信用户 ID，以及平台提供的登录和退出路由。普通 HTTP 服务器不能直接信任客户端提供的身份头。
 
+[sync.js](sync.js) 负责合并进度。[backup-worker.mjs](backup-worker.mjs) 用独立的存储键保存每个账号的同步进度，写入前检查版本。遇到并发更新，客户端会重新读取并合并。后端需要支持 ETag 条件写入的对象存储。手动备份走单独的历史记录接口。
+
+[WordIsle.swift](WordIsle.swift) 提供 macOS 窗口、原生菜单和账号连接。调整静态资源时，请同时检查 [build-mac.sh](build-mac.sh) 的资源清单和 [sw.js](sw.js) 的离线缓存。自行部署时也要更新 Mac 版的站点地址和账号页地址。
+
 ## 改动前先找到对应文件
 
 | 文件 | 用途 |
@@ -62,9 +66,12 @@ CSV 列的顺序是 `word,meaning,pos,ipa,example,translation`。包含英文逗
 npm install --no-save --no-package-lock playwright
 npx playwright install webkit
 node smoke.cjs
+node sync-test.mjs
 ```
 
 测试用独立浏览器环境读取本地文件，覆盖词库数量、首次认识、回忆评分、拼写、收藏、切换语言、导入、复习与备份合并。运行 `SCREENSHOTS=1 node smoke.cjs` 可重新生成首页截图。
+
+同步测试在本机模拟账号和存储，覆盖手机与桌面续学、同时作答、写入冲突、重复同步、账号隔离和暂停。无需登录真实账号。
 
 提交前也请用手机检查一次长词和重音键，并在装有相应语音的设备上试听发音。模拟视口无法验证真实设备上的音量、语音包和输入法行为。
 

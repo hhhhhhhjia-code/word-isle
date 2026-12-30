@@ -83,11 +83,16 @@ function store(k, v) {
   tx.objectStore("data").put(v, k);
   tx.onabort = () => toast("保存失败，请先导出备份");
 }
-function save() {
+function save(track = true) {
+  if (track && live.ready) {
+    s.resumeAt = Date.now();
+    changed();
+  }
   store("settings", s);
 }
 function keep(k) {
   store("r:" + k, recs[k]);
+  changed();
 }
 async function init() {
   scheduler = await FSRS.DefaultScheduler({
@@ -196,7 +201,7 @@ function setup(id, first = "", custom = null) {
   };
   if (id === "due") applyDue();
   else if (!custom) beginStudy();
-  save();
+  save(false);
   return true;
 }
 function applyDue() {
@@ -238,6 +243,7 @@ function nav(p) {
 }
 function start(id, k = "", custom = null) {
   if (setup(id, k, custom)) {
+    save();
     dlg.close();
     nav("study");
     if (s.mode === 2 && !round().intro) speak();
@@ -347,7 +353,8 @@ function draw(anim = "page") {
     );
   }
   fit();
-  if (anim === "flip" || anim === "next") $("#spelling")?.focus({preventScroll:true});
+  if (anim === "flip" || anim === "next")
+    $("#spelling")?.focus({ preventScroll: true });
 }
 function fit() {
   let el = $(".term");
@@ -516,6 +523,7 @@ function rate(grade) {
   }
   const { card } = scheduler.review({ card: c, grade, now });
   const rec = (recs[k] ??= {});
+  noteAnswer(rec, sk);
   (rec.cards ??= {})[sk] = card;
   rec.errors ??= {};
   if (grade === 1) rec.errors[sk] = true;
@@ -556,7 +564,8 @@ function choices(k) {
   return `<div class="choices">${chosen.map((v, i) => btn("pick|" + i, "<b>" + "ABCD"[i] + "</b>" + h(v))).join("")}</div>`;
 }
 // Touch devices use the user's own keyboard, including its language switcher.
-const nativeTyping = navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
+const nativeTyping =
+  navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
 function spellingField() {
   if (!nativeTyping)
     return `<div class="typed" aria-live="polite">${answer ? h(answer) : "<span>输入拼写</span>"}</div>`;
@@ -573,13 +582,19 @@ function keepTypingVisible() {
   const top = viewport.offsetTop;
   const card = $(".typing").getBoundingClientRect();
   const bottom = $(".study .actions").getBoundingClientRect().bottom;
-  const start = bottom - card.top + 22 < viewport.height ? card.top : field.getBoundingClientRect().top;
+  const start =
+    bottom - card.top + 22 < viewport.height
+      ? card.top
+      : field.getBoundingClientRect().top;
   const delta = Math.min(bottom + 10 - top - viewport.height, start - 10 - top);
-  if (delta > 1 || start < top) window.scrollBy(0, start < top ? start - top - 10 : delta);
+  if (delta > 1 || start < top)
+    window.scrollBy(0, start < top ? start - top - 10 : delta);
 }
 if (nativeTyping) {
-  window.visualViewport?.addEventListener("resize", () => requestAnimationFrame(keepTypingVisible));
-  document.addEventListener("focusin", e => {
+  window.visualViewport?.addEventListener("resize", () =>
+    requestAnimationFrame(keepTypingVisible),
+  );
+  document.addEventListener("focusin", (e) => {
     if (e.target.id === "spelling") requestAnimationFrame(keepTypingVisible);
   });
 }
@@ -592,7 +607,7 @@ function input(v) {
   const field = $("#spelling");
   if (field) {
     field.value = answer;
-    field.focus({preventScroll:true});
+    field.focus({ preventScroll: true });
     field.setSelectionRange(answer.length, answer.length);
     return;
   }
@@ -724,14 +739,18 @@ function stats() {
     ds = pool("due"),
     sum = rs.reduce(
       (a, k) =>
-        a + Object.values(recs[k].cards).reduce((n, c) => n + c.reps, 0),
+        a +
+        Object.entries(recs[k].cards).reduce(
+          (n, [sk, c]) => n + answerTotal(recs[k], sk, c),
+          0,
+        ),
       0,
     );
   let times = rs
     .flatMap((k) => Object.values(recs[k].cards).map((c) => +new Date(c.dueAt)))
     .filter((t) => t > Date.now())
     .sort((a, b) => a - b);
-  return `<h1>学习统计</h1><p>${langs[s.lang]} · 本机记录</p><div class="metrics">${[
+  return `<h1>学习统计</h1><p>${langs[s.lang]} · 已评分的词条</p>${syncRow()}<div class="metrics">${[
     ["今日练习", rs.filter((k) => recs[k].day === today()).length],
     ["到期复习", ds.length],
     ["已学词条", rs.length],
@@ -775,7 +794,7 @@ function settings() {
    [1.1, "快速"],
  ])}</div>
  <p>每组词数和顺序从下一组生效。朗读使用设备语音，口音取决于系统已安装的语音包。</p>
- <h3>数据与备份</h3><p>本机已学 ${backupCounts().learned} 词 · 收藏 ${backupCounts().favorites} 词 · 自选词库 ${extras.length} 本</p><div class="row">${btn("cloud", cloudIcon + "云端备份", "solid")}</div>
+ <h3>数据与备份</h3>${syncRow()}<p>本机已学 ${backupCounts().learned} 词 · 收藏 ${backupCounts().favorites} 词 · 自选词库 ${extras.length} 本</p><div class="row">${btn("cloud", cloudIcon + "云端备份", "solid")}</div>
  <div class="row">${btn("backup", icon("Download", 17) + "导出备份", "outline")}${btn("restore", icon("Upload", 17) + "导入备份", "outline")}<input hidden type="file" id="restore" accept=".json"></div>
  <div class="row">${btn("science", "复习规则", "link")}${btn("source", "词库来源", "link")}${btn("keys", "快捷键", "link")}</div>`,
   );
@@ -799,6 +818,15 @@ function upload() {
   );
 }
 function download(name, data) {
+  if (macBridge) {
+    macBridge
+      .postMessage({ file: name, data })
+      .then((ok) => {
+        if (ok) toast("已保存");
+      })
+      .catch(() => toast("保存失败，请重试"));
+    return;
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
     new Blob([data], {
@@ -980,13 +1008,14 @@ function backupPlan(raw) {
       });
   }
 
-  const updates = entries.filter(
-    ([k, r]) => !recs[k] || r.updated > recs[k].updated,
-  );
+  const updates = entries
+    .map(([k, r]) => [k, combineRecord(recs[k], r)])
+    .filter(([k, r]) => !same(recs[k], r));
   return { added, updates, entries, preferences: obj.preferences };
 }
 async function restoreData(raw) {
   const { added, updates, preferences } = backupPlan(raw);
+  const position = JSON.parse(raw).resume;
   if (!db) throw Error("浏览器未允许保存数据");
   const merged = [...extras, ...added];
   const next = structuredClone(s);
@@ -1026,9 +1055,14 @@ async function restoreData(raw) {
   s = next;
   extras = merged;
   for (const [k, r] of updates) recs[k] = r;
+  if (position?.at > (s.resumeAt || 0) && resumeValid(position)) {
+    adopt(position);
+    save(false);
+  }
   ensure();
   dlg.close();
   nav("library");
+  changed();
   toast("已合并 " + updates.length + " 条记录、" + added.length + " 本词库");
 }
 function act(cmd) {
@@ -1040,6 +1074,8 @@ function act(cmd) {
   }
   if (a === "close") return dlg.close();
   if (a === "settings") return settings();
+  if (a === "sync") return syncEnabled() ? syncNow(true) : cloudAction("cloud");
+  if (a === "sync-stop") return stopSync();
   if (a.startsWith("cloud")) return cloudAction(a, v);
   if (a === "speak") return speak(v ? ref(v)[0] : undefined);
   if (a === "lang")
@@ -1114,6 +1150,7 @@ function act(cmd) {
   if (a === "star") {
     let r = (recs[v] ??= {});
     r.fav = !r.fav;
+    r.favAt = Date.now();
     r.updated = Date.now();
     keep(v);
     document
@@ -1178,6 +1215,7 @@ function act(cmd) {
       words: ar,
     });
     store("extra", extras);
+    changed();
     dlg.close();
     listId = id;
     nav("list");
@@ -1193,6 +1231,8 @@ function act(cmd) {
   if (a === "delete") {
     if (!extras.some((b) => b.id === v)) return;
     extras = extras.filter((b) => b.id !== v);
+    (s.removed ??= {})[v] = Date.now();
+    save();
     store("extra", extras);
     for (let k of Object.keys(recs))
       if (k.startsWith(v + ":")) {
@@ -1440,6 +1480,9 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 init()
+  .then(() => {
+    startSync();
+  })
   .then(() => document.fonts.ready.then(fit))
   .catch((e) => {
     console.error(e);

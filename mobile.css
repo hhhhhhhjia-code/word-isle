@@ -65,26 +65,90 @@ body {
 
 /* System input keeps selection handles, dictation and accented characters. */
 #spelling {
-  appearance:none; -webkit-appearance:none; background:transparent;
-  outline:0; padding:3px 0; border:0; border-radius:0;
-  border-bottom:2px solid #16161550; caret-color:var(--ink);
-  height:49px; min-width:0; font:600 24px/1.25 system-ui,sans-serif;
-  letter-spacing:.01em; transition:border-color .18s;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  outline: 0;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid #16161550;
+  caret-color: var(--ink);
+  height: 49px;
+  min-width: 0;
+  font:
+    600 24px/1.25 system-ui,
+    sans-serif;
+  letter-spacing: 0.01em;
+  transition: border-color 0.18s;
 }
-#spelling:focus {border-color:var(--ink)}
-#spelling::placeholder {color:#16161594; font:500 18px system-ui,sans-serif}
-.spell-tools {display:flex;justify-content:space-between}
-.spell-tools button {min-height:44px;min-width:54px;font-size:14px;color:#51514d}
-.spell-tools+.actions {margin-top:2px}
-body:has(#spelling:focus) nav {visibility:hidden}
-.study:has(#spelling) .actions button {min-height:46px}
-@media (max-width:680px) {
-  .study:has(#spelling) {padding-inline:16px;margin-top:10px}
-  .study:has(#spelling) .progress {margin:7px 0}
-  .study:has(#spelling) .typing {padding:10px 20px}
-  .study:has(#spelling) .typing .term {font-size:clamp(26px,8vw,36px)!important;line-height:1.18;letter-spacing:-.035em}
-  .study:has(#spelling) .cardbottom button {min-height:44px}
-  .study:has(#spelling) .actions {margin-top:2px}
-  .study:has(#spelling) .listen {min-height:44px}
-  .typing:has(#spelling) .center {min-width:0}
+#spelling:focus {
+  border-color: var(--ink);
+}
+#spelling::placeholder {
+  color: #16161594;
+  font:
+    500 18px system-ui,
+    sans-serif;
+}
+.spell-tools {
+  display: flex;
+  justify-content: space-between;
+}
+.spell-tools button {
+  min-height: 44px;
+  min-width: 54px;
+  font-size: 14px;
+  color: #51514d;
+}
+.spell-tools + .actions {
+  margin-top: 2px;
+}
+body:has(#spelling:focus) nav {
+  visibility: hidden;
+}
+.study:has(#spelling) .actions button {
+  min-height: 46px;
+}
+@media (max-width: 680px) {
+  .study:has(#spelling) {
+    padding-inline: 16px;
+    margin-top: 10px;
+  }
+  .study:has(#spelling) .progress {
+    margin: 7px 0;
+  }
+  .study:has(#spelling) .typing {
+    padding: 10px 20px;
+  }
+  .study:has(#spelling) .typing .term {
+    font-size: clamp(26px, 8vw, 36px) !important;
+    line-height: 1.18;
+    letter-spacing: -0.035em;
+  }
+  .study:has(#spelling) .cardbottom button {
+    min-height: 44px;
+  }
+  .study:has(#spelling) .actions {
+    margin-top: 2px;
+  }
+  .study:has(#spelling) .listen {
+    min-height: 44px;
+  }
+  .typing:has(#spelling) .center {
+    min-width: 0;
+  }
+}
+
+.sync-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 6px 0 14px;
+  padding: 8px 14px;
+  background: #efefeb;
+  border-radius: 12px;
+  font-size: 0.88rem;
 }
